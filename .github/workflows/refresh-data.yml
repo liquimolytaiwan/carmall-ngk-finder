@@ -33,8 +33,9 @@ jobs:
       contents: read
     with:
       attempt: 1
-      command: NGK_RETRY_BUDGET=60 python tools/fetch_products.py --no-fallback
-      paths: |
+      # Set command/paths here once; fetch-2 and fetch-3 reuse them via the YAML aliases.
+      command: &fetch-command NGK_RETRY_BUDGET=60 python tools/fetch_products.py --no-fallback
+      paths: &fetch-paths |
         tools/ngk_products.json
         tools/ngk_products_status.json
   fetch-2:
@@ -45,10 +46,8 @@ jobs:
       contents: read
     with:
       attempt: 2
-      command: NGK_RETRY_BUDGET=60 python tools/fetch_products.py --no-fallback
-      paths: |
-        tools/ngk_products.json
-        tools/ngk_products_status.json
+      command: *fetch-command
+      paths: *fetch-paths
   fetch-3:
     needs: fetch-2
     if: needs.fetch-2.outputs.result == 'unreachable'
@@ -57,10 +56,8 @@ jobs:
       contents: read
     with:
       attempt: 3
-      command: NGK_RETRY_BUDGET=60 python tools/fetch_products.py --no-fallback
-      paths: |
-        tools/ngk_products.json
-        tools/ngk_products_status.json
+      command: *fetch-command
+      paths: *fetch-paths
 
   refresh:
     needs: [fetch-1, fetch-2, fetch-3]

@@ -82,4 +82,4 @@ jobs:
           name: ${{ inputs.artifact }}
           path: ${{ inputs.paths }}
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3   # covers a "re-run failed jobs" the next day
