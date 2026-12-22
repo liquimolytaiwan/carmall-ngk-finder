@@ -83,7 +83,7 @@ jobs:
 
       - name: Use the prices one of the attempts fetched
         if: env.FETCHED == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: fetched-data
           path: tools
