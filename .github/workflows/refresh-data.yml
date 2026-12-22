@@ -77,6 +77,7 @@ jobs:
         env:
           LAST: ${{ steps.fetch.outputs.last_success }}
           HOURS: ${{ steps.fetch.outputs.stale_hours }}
+          MAX: ${{ steps.fetch.outputs.max_hours }}
         run: |
-          echo "::error title=價格庫存太久沒更新::連不上 CarMall，價格庫存最後一次更新是 ${LAST}（${HOURS} 小時前），已超過 48 小時。"
+          echo "::error title=價格庫存太久沒更新::連不上 CarMall，價格庫存最後一次更新是 ${LAST}（${HOURS} 小時前），已超過 ${MAX} 小時。"
           exit 1

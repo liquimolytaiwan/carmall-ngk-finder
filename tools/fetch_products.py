@@ -184,7 +184,7 @@ def keep_previous(reason):
     gh_summary(f"### ⚠️ 價格庫存這次沒更新\n連不上 CarMall，沿用 {when} 抓到的資料（{age_txt}）。\n\n"
                f"原因：`{reason}`")
     gh_output(stale="true", stale_hours=f"{age_h:.1f}" if age_h is not None else "unknown",
-              last_success=last.isoformat() if last else "unknown",
+              last_success=when, max_hours=f"{STALE_MAX_HOURS:g}",
               too_old="true" if too_old else "false")
 
 
