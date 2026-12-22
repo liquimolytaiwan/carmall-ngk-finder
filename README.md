@@ -125,6 +125,7 @@ NGK 台灣官網查（`api_plug_counts()`）；官網查不到的車逐台查證
 | `tools/build_data.py` | 合併四者 → `data.json` |
 | `embed-snippet.html` | 貼到 Cyberbiz 的內嵌碼（含 iframe 自動高度） |
 | `.github/workflows/refresh-data.yml` | 每日更新價格庫存；每週一另外重抓 NGK 台灣官網 |
+| `.github/workflows/fetch-attempt.yml` | 抓一次 CarMall（一個 job＝一台 runner）；refresh-data 最多換 3 台，3 台都連不上才沿用舊價格 |
 
 ### 原始檔在哪裡
 
