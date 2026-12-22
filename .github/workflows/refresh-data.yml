@@ -23,8 +23,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Up to three attempts, each its own job and so its own runner (see fetch-attempt.yml
+  # for why and for the exit-code contract). The number of jobs is the retry cap: no
+  # loop, no re-dispatch. Attempt 2 and 3 run only if the one before was unreachable; a
+  # real failure (404, bad JSON) fails that job and the whole run, as before.
+  fetch-1:
+    uses: ./.github/workflows/fetch-attempt.yml
+    permissions:
+      contents: read
+    with:
+      attempt: 1
+      # Set command/paths here once; fetch-2 and fetch-3 reuse them via the YAML aliases.
+      command: &fetch-command NGK_RETRY_BUDGET=60 python tools/fetch_products.py --no-fallback
+      paths: &fetch-paths |
+        tools/ngk_products.json
+        tools/ngk_products_status.json
+  fetch-2:
+    needs: fetch-1
+    if: needs.fetch-1.outputs.result == 'unreachable'
+    uses: ./.github/workflows/fetch-attempt.yml
+    permissions:
+      contents: read
+    with:
+      attempt: 2
+      command: *fetch-command
+      paths: *fetch-paths
+  fetch-3:
+    needs: fetch-2
+    if: needs.fetch-2.outputs.result == 'unreachable'
+    uses: ./.github/workflows/fetch-attempt.yml
+    permissions:
+      contents: read
+    with:
+      attempt: 3
+      command: *fetch-command
+      paths: *fetch-paths
+
   refresh:
+    needs: [fetch-1, fetch-2, fetch-3]
+    # Skipped attempts are fine (an earlier one succeeded); a failed one is not.
+    if: >-
+      !cancelled() && needs.fetch-1.result == 'success'
+      && needs.fetch-2.result != 'failure' && needs.fetch-3.result != 'failure'
     runs-on: ubuntu-latest
+    env:
+      FETCHED: ${{ needs.fetch-1.outputs.result == 'ok' || needs.fetch-2.outputs.result == 'ok' || needs.fetch-3.outputs.result == 'ok' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -35,12 +78,19 @@ jobs:
         if: github.event.inputs.recrawl_ngk == 'true' || github.event.schedule == '30 20 * * 1'
         run: python tools/fetch_ngk.py --cartype 2 --out tools/ngk_raw_moto.json
 
-      - name: Refresh CarMall prices and stock
+      - name: Use the prices one of the attempts fetched
+        if: env.FETCHED == 'true'
+        uses: actions/download-artifact@v7
+        with:
+          name: fetched-data
+          path: tools
+
+      - name: Keep the previous prices (every attempt was unreachable)
         id: fetch
-        # If CarMall can't be reached (since 2026-12-17 it resets every connection from
-        # GitHub's AWS us-west-2 runners), the script keeps the previous prices, warns,
-        # and exits 0 so the rest of the refresh still ships. Data errors still fail here.
-        run: python tools/fetch_products.py
+        # Only after three runners in a row could not reach CarMall. Keeps
+        # ngk_products.json untouched, warns, and the rebuild below still ships.
+        if: env.FETCHED != 'true'
+        run: python tools/fetch_products.py --keep-previous "3 runners in a row could not reach CarMall"
 
       - name: Rebuild data.json
         run: python tools/build_data.py

@@ -1,0 +1,85 @@
+name: fetch-attempt
+
+# One attempt at fetching CarMall data, on whatever runner GitHub hands this job.
+#
+# Why a separate job per attempt: since 2026-12-17 CarMall resets every connection from
+# GitHub's AWS us-west-2 runners for as long as the runner lives, while Azure runners are
+# fine. Retrying inside a job stays on the same runner; a new job gets a new one. Probe on
+# 2026-12-22 (3 runs x 6 chained jobs): 18 jobs, 18 different IPs, region changing within
+# a run; both jobs that landed on us-west-2 failed and the job after each, on Azure, worked.
+#
+# Contract with `command` (keep it when copying this file to another finder):
+#   exit 0   fetched; the files in `paths` are uploaded as artifact `artifact`
+#   exit 75  unreachable from this runner -> result=unreachable, the caller tries again
+#   other    real failure (CarMall answered wrongly, a bug) -> this job fails, no retry
+#
+# Called from refresh-data.yml only; it never commits or pushes.
+
+on:
+  workflow_call:
+    inputs:
+      attempt:
+        type: number
+        required: true
+      command:
+        type: string
+        required: true
+      paths:
+        description: "Files the command writes, one per line"
+        type: string
+        required: true
+      artifact:
+        type: string
+        default: fetched-data
+      python-version:
+        type: string
+        default: "3.12"
+    outputs:
+      result:
+        description: "ok | unreachable"
+        value: ${{ jobs.fetch.outputs.result }}
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      result: ${{ steps.run.outputs.result }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Fetch (attempt ${{ inputs.attempt }})
+        id: run
+        env:
+          COMMAND: ${{ inputs.command }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: |
+          # Which runner this is, so a failure can be tied to its cloud/region in the log.
+          echo "runner public IP: $(curl -s -m 10 https://api.ipify.org || echo unknown)"
+          set +e
+          bash -c "$COMMAND"
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            echo "result=ok" >> "$GITHUB_OUTPUT"
+          elif [ "$rc" -eq 75 ]; then
+            echo "::notice title=換一台機器重抓::第 ${ATTEMPT} 次：這台 runner 連不上 CarMall（還有下一次就換一台重抓，沒有了就沿用舊價格）。"
+            echo "result=unreachable" >> "$GITHUB_OUTPUT"
+          else
+            exit "$rc"
+          fi
+
+      - name: Hand the fetched files to the refresh job
+        if: steps.run.outputs.result == 'ok'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ inputs.paths }}
+          if-no-files-found: error
+          retention-days: 3   # covers a "re-run failed jobs" the next day
