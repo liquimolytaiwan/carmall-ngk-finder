@@ -69,7 +69,7 @@ jobs:
           if [ "$rc" -eq 0 ]; then
             echo "result=ok" >> "$GITHUB_OUTPUT"
           elif [ "$rc" -eq 75 ]; then
-            echo "::notice title=換一台機器重抓::第 ${ATTEMPT} 次：這台 runner 連不上 CarMall，交給下一台。"
+            echo "::notice title=換一台機器重抓::第 ${ATTEMPT} 次：這台 runner 連不上 CarMall（還有下一次就換一台重抓，沒有了就沿用舊價格）。"
             echo "result=unreachable" >> "$GITHUB_OUTPUT"
           else
             exit "$rc"
