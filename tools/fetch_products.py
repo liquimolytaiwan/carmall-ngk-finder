@@ -23,6 +23,13 @@ the previous ngk_products.json byte-for-byte, warns, and exits 0 so data.json is
 rebuilt. A *data* failure — 404 on a product, unparsable JSON, no plugs in the sitemap —
 still fails red, because those mean CarMall changed something and need a human.
 
+Trying another runner comes first. Each job in a workflow gets a fresh runner (a probe on
+2026-12-22: 18 chained jobs, 18 different IPs; the 2 that landed on us-west-2 failed and
+the next job, on Azure, worked). So the workflow runs this script with --no-fallback in up
+to three separate jobs: exit code 75 means "unreachable from this runner, try another".
+Only when all of them were unreachable does the refresh job call --keep-previous, which
+keeps the old prices and warns.
+
 Stale prices must not go unnoticed: ngk_products_status.json records the last good fetch,
 and once that is older than STALE_MAX_HOURS the workflow's last step fails the run.
 """
@@ -188,10 +195,24 @@ def keep_previous(reason):
               too_old="true" if too_old else "false")
 
 
+EXIT_UNREACHABLE = 75   # EX_TEMPFAIL: the workflow tries again on another runner
+
+
 def main():
+    args = sys.argv[1:]
+    if args[:1] == ["--keep-previous"]:
+        # Called by the workflow after every runner it tried was unreachable.
+        keep_previous(" ".join(args[1:]) or "every attempt was unreachable")
+        return
+    no_fallback = args == ["--no-fallback"]
+    if args and not no_fallback:
+        sys.exit("usage: fetch_products.py [--no-fallback | --keep-previous REASON]")
     try:
         out, fail = fetch_all()
     except Unreachable as e:
+        if no_fallback:
+            print(f"CarMall unreachable from this runner: {e}")
+            sys.exit(EXIT_UNREACHABLE)
         keep_previous(str(e))
         return
 
