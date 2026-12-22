@@ -36,6 +36,10 @@ jobs:
         run: python tools/fetch_ngk.py --cartype 2 --out tools/ngk_raw_moto.json
 
       - name: Refresh CarMall prices and stock
+        id: fetch
+        # If CarMall can't be reached (since 2026-12-17 it resets every connection from
+        # GitHub's AWS us-west-2 runners), the script keeps the previous prices, warns,
+        # and exits 0 so the rest of the refresh still ships. Data errors still fail here.
         run: python tools/fetch_products.py
 
       - name: Rebuild data.json
@@ -45,7 +49,7 @@ jobs:
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data.json tools/ngk_products.json tools/ngk_raw_moto.json
+          git add data.json tools/ngk_products.json tools/ngk_products_status.json tools/ngk_raw_moto.json
           if git diff --cached --quiet; then
             echo "no changes"
             exit 0
@@ -63,4 +67,17 @@ jobs:
             git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
           done
           echo "push failed after 5 attempts" >&2
+          exit 1
+
+      - name: Fail if prices have been stale too long
+        # Runs after the push on purpose: the rebuilt data (e.g. a weekly NGK re-crawl) is
+        # already on main, but a red run is the only thing that emails someone. Note that a
+        # red run also skips deploy-pages, so that rebuild goes live with the next green run.
+        if: steps.fetch.outputs.too_old == 'true'
+        env:
+          LAST: ${{ steps.fetch.outputs.last_success }}
+          HOURS: ${{ steps.fetch.outputs.stale_hours }}
+          MAX: ${{ steps.fetch.outputs.max_hours }}
+        run: |
+          echo "::error title=價格庫存太久沒更新::連不上 CarMall，價格庫存最後一次更新是 ${LAST}（${HOURS} 小時前），已超過 ${MAX} 小時。"
           exit 1

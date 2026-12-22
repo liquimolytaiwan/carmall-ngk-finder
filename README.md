@@ -120,7 +120,8 @@ NGK 台灣官網查（`api_plug_counts()`）；官網查不到的車逐台查證
 | `tools/model_names.py` | 日文車名 → 台灣車名對照表 |
 | `tools/parse_tw_tables.py` | 解析台灣 xlsx → `ngk_tw_tables.json` |
 | `tools/fetch_ngk.py` | 抓 NGK 台灣官網 → `ngk_raw_moto.json` |
-| `tools/fetch_products.py` | 抓 CarMall 價格庫存 → `ngk_products.json` |
+| `tools/fetch_products.py` | 抓 CarMall 價格庫存 → `ngk_products.json`；連不上時沿用上一版並出警告，超過 48 小時沒更新才讓排程變紅（細節見檔頭說明） |
+| `tools/ngk_products_status.json` | 上一次成功抓到價格庫存的時間，判斷「沿用多久了」用 |
 | `tools/build_data.py` | 合併四者 → `data.json` |
 | `embed-snippet.html` | 貼到 Cyberbiz 的內嵌碼（含 iframe 自動高度） |
 | `.github/workflows/refresh-data.yml` | 每日更新價格庫存；每週一另外重抓 NGK 台灣官網 |
